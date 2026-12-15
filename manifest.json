@@ -1,7 +1,7 @@
 {
     "id": "superior-highlighter",
     "name": "Superior Highlighter",
-    "version": "0.3.1",
+    "version": "0.3.2",
     "minAppVersion": "1.14.0",
     "description": "Highlight exact selections with native colours in Reading View and optionally in editing mode.",
     "author": "WooJIN OH",

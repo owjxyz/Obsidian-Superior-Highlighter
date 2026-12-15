@@ -86,6 +86,31 @@ describe("reading view generated content", () => {
         await highlightRange(ctx, node, 5, node, 9);
         expect(ctx.out()).toBe("> [!info] Title\n> Source: [[target|reference]]. rate\n> More ==rate==");
     });
+
+    it("toggles a colour inside a callout with separate body and source paragraphs", async () => {
+        const raw =
+            "> [!note] 강의 스크립트 보충\n> 교수님은 **하이브리드 모형**이라고 불렀다.\n>\n> **출처** `week9.txt`";
+        const html =
+            '<div class="callout"><div class="callout-title-inner">강의 스크립트 보충</div><div class="callout-content"><p>교수님은 <strong>하이브리드 모형</strong>이라고 불렀다.</p><p><strong>출처</strong> <code>week9.txt</code></p></div></div>';
+        const ctx = await setup(
+            raw,
+            `<div class="markdown-source-view" hidden>${html}</div><div class="markdown-reading-view">${html}</div>`
+        );
+        const readingView = ctx.content.querySelector(".markdown-reading-view");
+        ctx.view.previewMode = { containerEl: readingView };
+        const target = readingView.querySelector("strong");
+        const range = ctx.doc.createRange();
+        range.selectNodeContents(target);
+        const snapshot = { text: range.toString(), range };
+
+        await ctx.plugin.applyColorByIndex(ctx.view, 2, snapshot, true);
+        const highlighted =
+            "> [!note] 강의 스크립트 보충\n> 교수님은 **==🟡하이브리드 모형==**이라고 불렀다.\n>\n> **출처** `week9.txt`";
+        expect(ctx.out()).toBe(highlighted);
+
+        await ctx.plugin.applyColorByIndex(ctx.view, 2, snapshot, true);
+        expect(ctx.out()).toBe(raw);
+    });
 });
 
 describe("issue 3: list marker must stay outside the highlight", () => {

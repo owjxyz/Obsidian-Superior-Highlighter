@@ -129,8 +129,8 @@ export function splitSourceBlocks(text: string, offset = 0): SourceBlock[] {
             blockStart = lineStart;
             blockEnd = contentEnd;
             blockKind = "code";
-        } else if (!line.trim()) {
-            // Blank line: hard block boundary.
+        } else if (/^(?:[ \t]*>)*\s*$/.test(line)) {
+            // Blank lines also separate paragraphs inside blockquotes and callouts.
             flush();
         } else if (TABLE_ROW_RE.test(line)) {
             // Reading view renders every table cell as its own <td>/<th>, and

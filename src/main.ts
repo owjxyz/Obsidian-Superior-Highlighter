@@ -314,7 +314,8 @@ export default class ReadingHighlighterPlugin extends Plugin {
     }
 
     getSelectionScope(view: MarkdownView, node: Node) {
-        if (view.contentEl.contains(node)) return { root: view.contentEl, footnoteId: undefined };
+        const readingRoot = view.previewMode?.containerEl ?? view.contentEl;
+        if (readingRoot.contains(node)) return { root: readingRoot, footnoteId: undefined };
         for (const popover of [view.previewMode?.hoverPopover, view.hoverPopover]) {
             // Page Preview owns the embed; only accept a reading preview of this note's footnote.
             const embed = (popover as typeof popover & { embed?: MarkdownView & { subpath?: string } })?.embed;

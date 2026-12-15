@@ -565,7 +565,7 @@ function splitSourceBlocks(text, offset = 0) {
       blockStart = lineStart;
       blockEnd = contentEnd;
       blockKind = "code";
-    } else if (!line.trim()) {
+    } else if (/^(?:[ \t]*>)*\s*$/.test(line)) {
       flush();
     } else if (TABLE_ROW_RE.test(line)) {
       flush();
@@ -3300,12 +3300,13 @@ var ReadingHighlighterPlugin = class extends import_obsidian6.Plugin {
     return view && view.getMode() === "preview" ? view : null;
   }
   getSelectionScope(view, node) {
-    var _a, _b, _c, _d, _e;
-    if (view.contentEl.contains(node)) return { root: view.contentEl, footnoteId: void 0 };
-    for (const popover of [(_a = view.previewMode) == null ? void 0 : _a.hoverPopover, view.hoverPopover]) {
+    var _a, _b, _c, _d, _e, _f, _g;
+    const readingRoot = (_b = (_a = view.previewMode) == null ? void 0 : _a.containerEl) != null ? _b : view.contentEl;
+    if (readingRoot.contains(node)) return { root: readingRoot, footnoteId: void 0 };
+    for (const popover of [(_c = view.previewMode) == null ? void 0 : _c.hoverPopover, view.hoverPopover]) {
       const embed = popover == null ? void 0 : popover.embed;
-      const footnoteId = (_c = (_b = embed == null ? void 0 : embed.subpath) == null ? void 0 : _b.match(/^#\[\^([^\]]+)\]$/)) == null ? void 0 : _c[1];
-      if (footnoteId && ((_d = embed == null ? void 0 : embed.file) == null ? void 0 : _d.path) === ((_e = view.file) == null ? void 0 : _e.path) && embed.getMode() === "preview" && (popover == null ? void 0 : popover.hoverEl.contains(node)) && embed.containerEl.contains(node)) {
+      const footnoteId = (_e = (_d = embed == null ? void 0 : embed.subpath) == null ? void 0 : _d.match(/^#\[\^([^\]]+)\]$/)) == null ? void 0 : _e[1];
+      if (footnoteId && ((_f = embed == null ? void 0 : embed.file) == null ? void 0 : _f.path) === ((_g = view.file) == null ? void 0 : _g.path) && embed.getMode() === "preview" && (popover == null ? void 0 : popover.hoverEl.contains(node)) && embed.containerEl.contains(node)) {
         return { root: embed.containerEl, footnoteId };
       }
     }
