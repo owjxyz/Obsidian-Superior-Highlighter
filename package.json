@@ -1,6 +1,6 @@
 {
     "name": "superior-highlighter",
-    "version": "0.3.0",
+    "version": "0.3.1",
     "description": "Highlight exact selections with native colours in Reading View and optionally in editing mode.",
     "main": "main.js",
     "scripts": {

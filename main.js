@@ -1020,19 +1020,31 @@ var SelectionLogic = class {
       snippet = snippet.trim();
     }
     const activeFile = view.file;
-    if (withinBlock == null ? void 0 : withinBlock.footnoteId) {
+    if ((withinBlock == null ? void 0 : withinBlock.footnoteId) || (withinBlock == null ? void 0 : withinBlock.tableSection)) {
       const raw = await this.app.vault.read(activeFile);
-      const footnotes = (_b = (_a = this.app.metadataCache.getFileCache(activeFile)) == null ? void 0 : _a.footnotes) == null ? void 0 : _b.filter((footnote) => footnote.id === withinBlock.footnoteId);
-      if ((footnotes == null ? void 0 : footnotes.length) !== 1) return null;
-      const { start, end } = footnotes[0].position;
-      const source = raw.slice(start.offset, end.offset);
-      if (((_c = source.match(/^\[\^([^\]]+)\]:/)) == null ? void 0 : _c[1]) !== withinBlock.footnoteId) return null;
+      let source;
+      let offset;
+      if (withinBlock.footnoteId) {
+        const footnotes = (_b = (_a = this.app.metadataCache.getFileCache(activeFile)) == null ? void 0 : _a.footnotes) == null ? void 0 : _b.filter((footnote) => footnote.id === withinBlock.footnoteId);
+        if ((footnotes == null ? void 0 : footnotes.length) !== 1) return null;
+        const { start, end } = footnotes[0].position;
+        offset = start.offset;
+        source = raw.slice(offset, end.offset);
+        if (((_c = source.match(/^\[\^([^\]]+)\]:/)) == null ? void 0 : _c[1]) !== withinBlock.footnoteId) return null;
+      } else {
+        const { text, lineStart, lineEnd } = withinBlock.tableSection;
+        if (raw.replace(/\r\n/g, "\n") !== text.replace(/\r\n/g, "\n")) return null;
+        const lines = raw.split("\n");
+        offset = lineStart ? lines.slice(0, lineStart).join("\n").length + 1 : 0;
+        source = lines.slice(lineStart, lineEnd + 1).join("\n");
+      }
       const virtual2 = this.applyStructuralFilter(
         {
           text: source,
-          segments: [{ vStart: 0, vEnd: source.length, file: activeFile, pOffset: start.offset, raw }]
+          segments: [{ vStart: 0, vEnd: source.length, file: activeFile, pOffset: offset, raw }]
         },
-        raw
+        raw,
+        !!withinBlock.tableSection
       );
       const anchored = locateAnchoredSelection(virtual2.text, withinBlock, occurrenceIndex, contextKind);
       return anchored ? this.mapVirtualToPhysical(anchored.start, anchored.end, virtual2.segments) : null;
@@ -3109,6 +3121,7 @@ var DEFAULT_SETTINGS = {
 var ReadingHighlighterPlugin = class extends import_obsidian6.Plugin {
   constructor() {
     super(...arguments);
+    this.tableSections = /* @__PURE__ */ new WeakMap();
     /**
      * What "Undo last highlight" restores. `after` is the note as the plugin
      * left it; undo refuses once the note no longer reads that way, since
@@ -3120,6 +3133,11 @@ var ReadingHighlighterPlugin = class extends import_obsidian6.Plugin {
     await this.loadSettings();
     this.floatingManager = new FloatingManager(this);
     this.logic = new SelectionLogic(this.app, () => this.settings.learnedNormRules);
+    this.registerMarkdownPostProcessor((el, context) => {
+      for (const table of el.querySelectorAll("table")) {
+        if (!table.closest("li[data-footnote-id]")) this.tableSections.set(table, { el, context });
+      }
+    });
     this.registerView(HIGHLIGHT_NAVIGATOR_VIEW, (leaf) => new HighlightNavigatorView(leaf, this));
     this.addSettingTab(new ReadingHighlighterSettingTab(this.app, this));
     this.registerCommands();
@@ -3408,13 +3426,26 @@ var ReadingHighlighterPlugin = class extends import_obsidian6.Plugin {
     return getSelectedOccurrence(contextElement, range, snippet);
   }
   getSelectionOccurrence(view, contextElement, hint) {
+    var _a;
     if (!contextElement) return 0;
     const scope = this.getSelectionScope(view, contextElement);
     if (!scope) return -1;
     if (hint && scope.footnoteId) hint.footnoteId = scope.footnoteId;
     const contextText = this.getElementText(contextElement);
     const kind = kindForElement(contextElement);
-    const matching = this.getAllowedBlocksInRange(null, scope.root).filter(
+    let root = scope.root;
+    if (hint && kind === "table" && !scope.footnoteId) {
+      const table = contextElement.closest("table");
+      const section = table && this.tableSections.get(table);
+      if (section && section.context.sourcePath === ((_a = view.file) == null ? void 0 : _a.path) && root.contains(section.el)) {
+        const info = section.context.getSectionInfo(contextElement);
+        if (info) {
+          hint.tableSection = info;
+          root = section.el;
+        }
+      }
+    }
+    const matching = this.getAllowedBlocksInRange(null, root).filter(
       (element) => this.getElementText(element) === contextText && (kindForElement(element) === kind || kind === "paragraph" && kindForElement(element) === "footnote")
     );
     if (hint) hint.blockTotal = matching.length;

@@ -1,3 +1,5 @@
+import type { MarkdownSectionInformation } from "obsidian";
+
 // Reading view gives us the block element a selection sits in, but not *which*
 // occurrence of the selected text inside that block the user actually picked.
 // When the same word appears twice in one block — most commonly a paragraph
@@ -157,6 +159,8 @@ export interface SelectionHint {
     blockTotal?: number;
     /** Restrict hover-preview matches to this footnote in the active note. */
     footnoteId?: string;
+    /** Obsidian's source section for a table in the reading view. */
+    tableSection?: MarkdownSectionInformation;
 }
 
 /**

@@ -1,6 +1,6 @@
 // Tables: a `==` pair must never span a `|`, escaped pipes are content rather
 // than column boundaries, and only the cells the user selected get highlighted.
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { setup, textNodes, highlightRange } from "./WritePath.test.js";
 
 const raw = [
@@ -32,6 +32,37 @@ async function highlightCells(ctx, from, to) {
 const lineWith = (out, needle) => out.split("\n").find((l) => l.includes(needle));
 
 describe("table cells", () => {
+    it("uses the reading toolbar on a body table repeated in an offscreen footnote", async () => {
+        const table = "| 항목 | 선물 |\n| --- | --- |\n| 거래 | 조직화된 거래소에서 계약을 거래 |";
+        const note = `[^details]\n\n${table}\n\n[^details]: 같은 표\n\n    ${table.replaceAll("\n", "\n    ")}`;
+        const ctx = await setup(
+            note,
+            "<table><thead><tr><th>항목</th><th>선물</th></tr></thead>" +
+                "<tbody><tr><td>거래</td><td>조직화된 거래소에서 계약을 거래</td></tr></tbody></table>"
+        );
+        vi.spyOn(ctx.plugin, "registerMarkdownPostProcessor");
+        ctx.plugin.handleSelectionFailure = vi.fn();
+        await ctx.plugin.onload();
+        for (const [process] of ctx.plugin.registerMarkdownPostProcessor.mock.calls) {
+            process(ctx.content, {
+                sourcePath: ctx.view.file.path,
+                getSectionInfo: () => ({ text: note, lineStart: 2, lineEnd: 4 }),
+            });
+        }
+        const node = cellOf(ctx, 1, 1).firstChild;
+        const start = node.nodeValue.indexOf("거래소");
+        const range = ctx.doc.createRange();
+        range.setStart(node, start);
+        range.setEnd(node, start + "거래소".length);
+        ctx.window.getSelection().addRange(range);
+        const toolbar = ctx.plugin.floatingManager;
+        toolbar.handleSelection();
+        expect(toolbar.containerEl.style.display).toBe("flex");
+        toolbar.colorButtons[2].dispatchEvent(new ctx.window.MouseEvent("mousedown"));
+        await vi.waitFor(() => expect(ctx.out()).toBe(note.replace("거래소", "==🟡거래소==")));
+        expect(ctx.plugin.handleSelectionFailure).not.toHaveBeenCalled();
+    });
+
     it("highlights just the selected cell", async () => {
         const ctx = await setup(raw, html);
         const cell = cellOf(ctx, 2, 1);

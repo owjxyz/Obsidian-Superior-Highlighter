@@ -8,6 +8,7 @@ import {
     MarkdownView,
     TFile,
     type Command,
+    type MarkdownPostProcessorContext,
     type SettingDefinitionItem,
 } from "obsidian";
 import { EditorView } from "@codemirror/view";
@@ -98,6 +99,7 @@ export default class ReadingHighlighterPlugin extends Plugin {
     settings: ReadingHighlighterSettings;
     floatingManager: FloatingManager;
     logic: SelectionLogic;
+    private tableSections = new WeakMap<Element, { el: HTMLElement; context: MarkdownPostProcessorContext }>();
     /**
      * What "Undo last highlight" restores. `after` is the note as the plugin
      * left it; undo refuses once the note no longer reads that way, since
@@ -109,6 +111,11 @@ export default class ReadingHighlighterPlugin extends Plugin {
 
         this.floatingManager = new FloatingManager(this);
         this.logic = new SelectionLogic(this.app, () => this.settings.learnedNormRules);
+        this.registerMarkdownPostProcessor((el, context) => {
+            for (const table of el.querySelectorAll("table")) {
+                if (!table.closest("li[data-footnote-id]")) this.tableSections.set(table, { el, context });
+            }
+        });
 
         this.registerView(HIGHLIGHT_NAVIGATOR_VIEW, (leaf) => new HighlightNavigatorView(leaf, this));
 
@@ -465,7 +472,19 @@ export default class ReadingHighlighterPlugin extends Plugin {
         if (hint && scope.footnoteId) hint.footnoteId = scope.footnoteId;
         const contextText = this.getElementText(contextElement);
         const kind = kindForElement(contextElement);
-        const matching = this.getAllowedBlocksInRange(null, scope.root).filter(
+        let root = scope.root;
+        if (hint && kind === "table" && !scope.footnoteId) {
+            const table = contextElement.closest("table");
+            const section = table && this.tableSections.get(table);
+            if (section && section.context.sourcePath === view.file?.path && root.contains(section.el)) {
+                const info = section.context.getSectionInfo(contextElement);
+                if (info) {
+                    hint.tableSection = info;
+                    root = section.el;
+                }
+            }
+        }
+        const matching = this.getAllowedBlocksInRange(null, root).filter(
             (element) =>
                 this.getElementText(element) === contextText &&
                 (kindForElement(element) === kind || (kind === "paragraph" && kindForElement(element) === "footnote"))

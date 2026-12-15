@@ -214,22 +214,34 @@ export class SelectionLogic {
         }
 
         const activeFile = view.file;
-        if (withinBlock?.footnoteId) {
+        if (withinBlock?.footnoteId || withinBlock?.tableSection) {
             const raw = await this.app.vault.read(activeFile);
-            const footnotes = this.app.metadataCache
-                .getFileCache(activeFile)
-                ?.footnotes?.filter((footnote) => footnote.id === withinBlock.footnoteId);
-            if (footnotes?.length !== 1) return null;
-            const { start, end } = footnotes[0].position;
-            const source = raw.slice(start.offset, end.offset);
-            // A stale cache must not direct an edit into another footnote or the body.
-            if (source.match(/^\[\^([^\]]+)\]:/)?.[1] !== withinBlock.footnoteId) return null;
+            let source: string;
+            let offset: number;
+            if (withinBlock.footnoteId) {
+                const footnotes = this.app.metadataCache
+                    .getFileCache(activeFile)
+                    ?.footnotes?.filter((footnote) => footnote.id === withinBlock.footnoteId);
+                if (footnotes?.length !== 1) return null;
+                const { start, end } = footnotes[0].position;
+                offset = start.offset;
+                source = raw.slice(offset, end.offset);
+                // A stale cache must not direct an edit into another footnote or the body.
+                if (source.match(/^\[\^([^\]]+)\]:/)?.[1] !== withinBlock.footnoteId) return null;
+            } else {
+                const { text, lineStart, lineEnd } = withinBlock.tableSection;
+                if (raw.replace(/\r\n/g, "\n") !== text.replace(/\r\n/g, "\n")) return null;
+                const lines = raw.split("\n");
+                offset = lineStart ? lines.slice(0, lineStart).join("\n").length + 1 : 0;
+                source = lines.slice(lineStart, lineEnd + 1).join("\n");
+            }
             const virtual = this.applyStructuralFilter(
                 {
                     text: source,
-                    segments: [{ vStart: 0, vEnd: source.length, file: activeFile, pOffset: start.offset, raw }],
+                    segments: [{ vStart: 0, vEnd: source.length, file: activeFile, pOffset: offset, raw }],
                 },
-                raw
+                raw,
+                !!withinBlock.tableSection
             );
             const anchored = locateAnchoredSelection(virtual.text, withinBlock, occurrenceIndex, contextKind);
             return anchored ? this.mapVirtualToPhysical(anchored.start, anchored.end, virtual.segments) : null;
